@@ -23,6 +23,8 @@ export function SignUpForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
@@ -40,15 +42,35 @@ export function SignUpForm({
     }
 
     try {
-      const { error } = await supabase.auth.signUp({
+      // Sign up dengan metadata untuk profile
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
           emailRedirectTo: `${window.location.origin}/protected`,
+          data: {
+            username: username || email.split('@')[0], // Fallback ke email prefix
+            display_name: displayName || email.split('@')[0],
+          }
         },
       });
+
       if (error) throw error;
-      router.push("/auth/sign-up-success");
+
+      // Jika signup berhasil tapi belum confirmed (email verification required)
+      if (data.user && !data.user.email_confirmed_at) {
+        router.push("/auth/sign-up-success");
+        return;
+      }
+
+      // Jika langsung confirmed (misal auto-confirm enabled)
+      if (data.user && data.user.email_confirmed_at) {
+        // Profile akan otomatis dibuat oleh trigger
+        // Tunggu sebentar untuk memastikan trigger selesai
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        router.push("/protected");
+      }
+
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
     } finally {
@@ -77,6 +99,35 @@ export function SignUpForm({
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
+              
+              <div className="grid gap-2">
+                <Label htmlFor="username">Username</Label>
+                <Input
+                  id="username"
+                  type="text"
+                  placeholder="johndoe"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  If left empty, we&#39;ll use the part before @ from your email
+                </p>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="display-name">Display Name</Label>
+                <Input
+                  id="display-name"
+                  type="text"
+                  placeholder="John Doe"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  This is how your name will appear to others
+                </p>
+              </div>
+
               <div className="grid gap-2">
                 <div className="flex items-center">
                   <Label htmlFor="password">Password</Label>
@@ -89,6 +140,7 @@ export function SignUpForm({
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
+              
               <div className="grid gap-2">
                 <div className="flex items-center">
                   <Label htmlFor="repeat-password">Repeat Password</Label>
@@ -101,11 +153,14 @@ export function SignUpForm({
                   onChange={(e) => setRepeatPassword(e.target.value)}
                 />
               </div>
+              
               {error && <p className="text-sm text-red-500">{error}</p>}
+              
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? "Creating an account..." : "Sign up"}
               </Button>
             </div>
+            
             <div className="mt-4 text-center text-sm">
               Already have an account?{" "}
               <Link href="/auth/login" className="underline underline-offset-4">
